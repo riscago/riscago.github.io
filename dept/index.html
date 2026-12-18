@@ -2,7 +2,7 @@
 <html lang="ko" translate="no">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content, viewport-fit=cover">
 <meta name="theme-color" content="#f6f8fb">
 <meta name="description" content="학과 스터디용 비공개 버전 — 곡선 화살표 그리기, 반응 자리·작용기·순서·pKa 문제, 오비탈 설명">
 <title>Electron Push 학과판</title>
@@ -242,14 +242,15 @@
   .lockbox .msg.wait{color:var(--ink-soft)}
   @media (prefers-reduced-motion: reduce){.halo{animation:none;stroke-opacity:.7}.shake,#cardBtn.attn,.aseg.attn{animation:none}#toast,#gtoast{transition:none}}
 </style>
+<link rel="stylesheet" href="study.css">
 </head>
 <body>
 <section id="home" class="view">
-  <header class="bar"><div class="brand">Electron <em>Push</em></div>
+  <header class="bar"><div class="brand"><img src="icons/icon-192.png" alt="" width="32" height="32">Electron <em>Push</em></div>
     <button id="langBtn" data-t="lang_btn" data-t-aria="lang_label" hidden></button>
     <div class="seg" role="group"><button data-mode="learn" data-t="mode_learn"></button><button data-mode="practice" data-t="mode_practice"></button></div></header>
   <div class="scroll">
-    <div class="searchbox"><input id="q" type="search" data-t-ph="search_ph" autocomplete="off"></div>
+    <div class="searchbox"><input aria-label="반응 검색" id="q" type="search" data-t-ph="search_ph" autocomplete="off"></div>
     <div class="intro" data-t="intro"></div>
     <div id="homeList"></div>
     <div class="foot">
@@ -270,9 +271,18 @@
   <div id="instruction"></div>
   <div id="orbLine"></div>
   <div id="strip" hidden></div>
+  <div id="studyTools" hidden>
+    <button id="compareStep" aria-haspopup="dialog" disabled>전후 비교</button>
+    <span id="zoomTools">
+      <button id="zoomOut" aria-label="축소">−</button>
+      <button id="fitStep" aria-label="전체 구조 맞춤">맞춤</button>
+      <button id="zoomIn" aria-label="확대">+</button>
+    </span>
+  </div>
   <div id="board">
     <svg id="svg" viewBox="0 0 400 340" preserveAspectRatio="xMidYMid meet"><g id="doneArrows"></g><g id="molecule"></g><g id="dragLayer"></g></svg>
     <div id="arrowSeg" class="aseg" role="group" data-t-aria="arrow_aria" hidden><button data-arrow="pair" data-t="arrow_pair"></button><button data-arrow="single" data-t="arrow_single"></button></div>
+    <div id="panTip" hidden></div>
     <div id="toast" role="status" aria-live="polite"></div>
   </div>
   <footer><button id="cardBtn" data-t="btn_card"></button><div id="pos"></div><button id="hintBtn" data-t="btn_hint" hidden></button><button id="resetBtn" data-t="btn_reset"></button><button id="nextBtn" class="primary"></button></footer>
@@ -285,13 +295,51 @@
   <footer><div id="qpos"></div><button id="qSkip" data-t="q_skip"></button><button id="qNext" class="primary" data-t="q_next"></button></footer>
 </section>
 <section id="lock" class="view">
-  <div class="lockbox"><div class="brand">Electron <em>Push</em> <small>학과판</small></div>
-    <p>학과 스터디용 비공개 버전이에요.<br>받은 접근 코드를 입력하세요.</p>
-    <input id="codeIn" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="접근 코드" aria-label="접근 코드">
-    <div class="msg" id="lockMsg" role="status"></div>
-    <button id="codeGo" class="primary wide">열기</button>
+  <div class="lockbox">
+    <div class="lockArt">
+      <div class="brand"><img src="icons/icon-192.png" width="36" height="36" alt="">Electron <em>Push</em><small>학과판</small></div>
+      <svg viewBox="0 0 324 176" aria-hidden="true" focusable="false" class="scheme">
+        <defs><marker id="epHead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path fill="#ff7181" d="M0 0 10 5 0 10 2 5Z"/></marker></defs>
+        <g fill="#f7fbff" font-family="Georgia,serif" font-size="26" font-weight="600" text-anchor="middle">
+          <text x="44" y="93">H</text><text x="66" y="93">O</text>
+          <text x="188" y="93">C</text><text x="251" y="93">O</text>
+          <text x="152" y="39">H</text><text x="152" y="148">H</text>
+        </g>
+        <g fill="#a8deef">
+          <circle cx="62" cy="63" r="2.5"/><circle cx="70" cy="63" r="2.5"/>
+          <circle cx="62" cy="106" r="2.5"/><circle cx="70" cy="106" r="2.5"/>
+          <circle cx="87" cy="80" r="2.5"/><circle cx="87" cy="88" r="2.5"/>
+          <circle cx="262" cy="65" r="2.5"/><circle cx="269" cy="71" r="2.5"/>
+          <circle cx="262" cy="103" r="2.5"/><circle cx="269" cy="97" r="2.5"/>
+        </g>
+        <g fill="none" stroke="#dfebfc" stroke-width="3" stroke-linecap="round">
+          <path d="M179 70 162 45M179 98 162 123M203 80H235M203 88H235"/>
+          <path d="M81 55h10" stroke="#ff9eab" stroke-width="2.5"/>
+          <path d="M96 82Q137 43 173 81" stroke="#ff7181" marker-end="url(#epHead)"/>
+          <path d="M218 79C209 42 249 37 251 66" stroke="#ff7181" marker-end="url(#epHead)"/>
+        </g>
+      </svg>
+    </div>
+    <div class="lockFields">
+      <h1>학과 스터디 입장</h1>
+      <p>스터디에서 받은 접근 코드를 입력하세요.</p>
+      <label for="codeIn">접근 코드</label>
+      <div class="codeField">
+        <input id="codeIn" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="코드 입력" aria-describedby="lockMsg" enterkeyhint="go">
+        <button id="revealCode" aria-pressed="false" hidden>표시</button>
+      </div>
+      <div class="msg" id="lockMsg" role="status"></div>
+      <button id="codeGo" class="primary wide">학과판 열기 <span aria-hidden="true">→</span></button>
+    </div>
   </div>
 </section>
+<dialog id="stepDialog" aria-labelledby="compareTitle">
+  <header><h2 id="compareTitle">결합 변화</h2><button id="traceStep" aria-pressed="false">전자 이동</button><button id="closeCompare" aria-label="닫기" autofocus>×</button></header>
+  <div class="compareGrid">
+    <figure class="prior"><figcaption></figcaption><svg role="img"></svg></figure>
+    <figure class="result"><figcaption></figcaption><svg role="img"></svg></figure>
+  </div>
+</dialog>
 <div id="gtoast" role="status" aria-live="polite"></div>
 <div id="sheet" aria-hidden="true"><div class="panel" role="dialog"><div class="grab"></div><div id="sheetBody"></div><button id="sheetClose" data-t="btn_close"></button></div></div>
 <script>
@@ -359,5 +407,6 @@ const EP_PAYLOAD={"iv": "E1NMdpUpFLUgUa9T", "ct": "W9msdob8XarWI+DZSB+KYqYvBLoMK
 
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});
 </script>
+<script src="study.js"></script>
 </body>
 </html>
