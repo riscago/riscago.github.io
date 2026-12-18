@@ -293,3 +293,195 @@
   reset();
   new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 })();
+
+/* Post-unlock navigation. Read the chapter catalogue and existing completion
+   records only after the app has rendered. Never persist question contents. */
+(() => {
+  'use strict';
+  const get = id => document.getElementById(id);
+  const home = get('homeList'), list = get('chList'), playView = get('play');
+  const ko = (a,b) => document.documentElement.lang.startsWith('en') ? b : a;
+  const make = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const button = (cls,text,action) => {
+    const node = make('button',cls,text);
+    node.type = 'button';
+    node.onclick = action;
+    return node;
+  };
+  const available = () => typeof BOOK !== 'undefined' && Array.isArray(BOOK) &&
+    typeof EXTRA !== 'undefined' && typeof marks === 'function' && typeof quizProgress === 'function';
+  const sections = new Map();
+  const routeTo = (n, section) => {
+    sections.set(n,section);
+    goGated('ch/'+n);
+  };
+  function dashboard() {
+    if (!available()) return;
+    const query = get('q');
+    query.placeholder = ko('반응명, 시약, 유형 검색','Search reactions, reagents or types');
+    const searching = !!query.value.trim();
+    const intro = document.querySelector('#home .intro');
+    if (intro) intro.hidden = true;
+    if (searching) {
+      home.classList.remove('catalogue');
+      home.parentElement.scrollTop = 0;
+      return;
+    }
+    if (home.querySelector('.studyHero') || !home.querySelector('.chap')) return;
+    const ids = ORDER.filter(id => !unitLocked(id));
+    if (!ids.length) return;
+    const count = ids.filter(id => marks(id)).length;
+    let last;
+    try { last = localStorage.getItem(STORE+'.last'); } catch {}
+    const revisit = ids.includes(last) && !marks(last);
+    const id = revisit ? last : (ids.find(id => !marks(id)) || ids[0]);
+    const n = chapOf(id).n;
+    const hero = make('section','studyHero');
+    const copy = make('div','studyCopy');
+    const action = count === ids.length ? ko('다시 풀기','Review') :
+      revisit ? ko('다시 열기','Reopen') : ko('그리기 시작','Start drawing');
+    const lead = revisit ? ko('마지막으로 본 반응','Last viewed') : count === ids.length ?
+      ko('메커니즘 복습','Review') : ko('다음 메커니즘','Up next');
+    copy.append(make('small','',lead+' · '+ko(n+'장','Ch. '+n)),
+      make('h2','',tx(RX[id].name)),
+      button('startDrawing',action+'  →',()=>goGated('rx/'+id)));
+    const meter = make('div','courseMeter');
+    meter.style.setProperty('--pct', 100*count/ids.length+'%');
+    meter.append(make('b','',count+' / '+ids.length),make('span','',ko('반응 완료','completed')));
+    hero.append(copy,meter);
+    const out = [hero, make('h2','courseHeading',ko('단원별 학습','Chapters'))];
+    for (const c of BOOK) {
+      const reactions = c.rows.filter(r=>RX[r.id]);
+      const done = reactions.filter(r=>marks(r.id)).length;
+      const card = make('article','chapterCard');
+      const title = button('courseTitle',null,()=>routeTo(c.n,'mech'));
+      title.append(make('span','unitNumber',ko(c.n+'장','Ch. '+c.n)),make('span','',tx(c.title)));
+      const links = make('div','courseActions');
+      const add = (key,name,value,total) => {
+        if (!total) return;
+        const item = button('courseLink',null,()=>routeTo(c.n,key));
+        const track=make('span','miniTrack');
+        track.style.setProperty('--pct',100*value/total+'%');
+        item.append(make('span','',name),make('strong','',value+'/'+total),track);
+        links.append(item);
+      };
+      add('mech',ko('메커니즘','Drawing'),done,reactions.length);
+      let qCount=0, qDone=0;
+      for (const [kind] of QKINDS) {
+        const [d,all]=quizProgress(c.n,kind);
+        qCount+=all; qDone+=d;
+      }
+      add('quiz',ko('문제','Quiz'),qDone,qCount);
+      card.append(title,links);
+      out.push(card);
+    }
+    home.classList.add('catalogue');
+    home.replaceChildren(...out);
+  }
+  // Split the original rows into views, keeping each original click target intact.
+  function chapter() {
+    if (!available()) return;
+    const match = location.hash.match(/^#\/?ch\/(\d+)$/);
+    if (!match || list.querySelector('.sectionPicker')) return;
+    const n = Number(match[1]);
+    const labels = {
+      mech:ko('메커니즘','Drawing'), quiz:ko('문제','Quiz'),
+      principles:ko('원리','Principles'), med:ko('약화학','Med chem')
+    };
+    const groups = {mech:[],quiz:[],principles:[],med:[]};
+    let section = 'mech';
+    const headings = new Map(Object.keys(groups).map(k=>[t('sec_'+k),k]));
+    const original = Array.from(list.children);
+    if (!original.length || original.some(node=>node.classList.contains('sec')&&!headings.has(node.textContent))) return;
+    for (const node of original) {
+      if (node.classList.contains('sec')) { section=headings.get(node.textContent); continue; }
+      if (node.matches('details.pr')) {groups.principles.push(...node.querySelectorAll('.pcard')); continue;}
+      if (node.matches('details.res')) {groups.mech.push(node); continue;}
+      groups[section].push(node);
+    }
+    const keys = Object.keys(groups).filter(k=>groups[k].length);
+    if (!keys.length) return;
+    const nav = make('div','sectionPicker');
+    nav.setAttribute('role','group');
+    nav.setAttribute('aria-label',ko('학습 유형','Study activity'));
+    const controls = new Map();
+    function select(key) {
+      sections.set(n,key);
+      for (const [k,control] of controls) {
+        control.setAttribute('aria-pressed',String(k===key));
+        for (const row of groups[k]) row.hidden = k!==key;
+      }
+      list.parentElement.scrollTop = 0;
+    }
+    for (const key of keys) {
+      const control=button('',labels[key],()=>select(key));
+      nav.append(control);
+      controls.set(key,control);
+    }
+    for (const item of groups.quiz) {
+      const meter=item.querySelector('.pr');
+      if (meter) item.append(make('span','answeredCount',meter.getAttribute('aria-label')));
+    }
+    list.replaceChildren(nav,...keys.flatMap(k=>groups[k]));
+    select(keys.includes(sections.get(n)) ? sections.get(n) : keys[0]);
+  }
+  // Observe only direct children. Replacing the lists queues a second callback
+  // which exits on the existing hero/picker and never touches the reaction engine.
+  new MutationObserver(dashboard).observe(home,{childList:true});
+  new MutationObserver(chapter).observe(list,{childList:true});
+  function rememberSection() {
+    if (!available()) return;
+    const parts=location.hash.replace(/^#\/?/,'').split('/');
+    if (parts[0]==='quiz') sections.set(Number(parts[1]),'quiz');
+    if (parts[0]==='rx' && RX[parts[1]]) sections.set(chapOf(parts[1]).n,'mech');
+  }
+  window.addEventListener('hashchange',rememberSection);
+  rememberSection();
+  dashboard();
+  chapter();
+
+  const focus = button('focusControl','',()=>{
+    const on = focus.getAttribute('aria-pressed') !== 'true';
+    focus.setAttribute('aria-pressed',String(on));
+    playView.toggleAttribute('data-focus',on);
+    updateFocus();
+  });
+  function updateFocus() {
+    const on = playView.hasAttribute('data-focus');
+    focus.textContent = on ? ko('설명 열기','Guide') : ko('집중','Focus');
+    focus.title = on ? ko('풀이 안내 다시 보기','Restore instructions') : ko('풀이 안내를 접고 구조식 크게 보기','Expand drawing area');
+    focus.setAttribute('aria-pressed',String(on));
+  }
+  const tools = get('studyTools');
+  tools.insertBefore(focus,get('zoomTools'));
+  updateFocus();
+  new MutationObserver(()=>{
+    playView.removeAttribute('data-focus');
+    updateFocus();
+  }).observe(get('rxTitle'),{childList:true});
+  new MutationObserver(()=>{
+    if (!get('instruction').querySelector('.count')) {
+      playView.removeAttribute('data-focus');
+      updateFocus();
+    }
+    get('instruction').scrollTop = 0;
+  }).observe(get('instruction'),{childList:true});
+  get('hintBtn').addEventListener('click',()=>{
+    playView.removeAttribute('data-focus');
+    updateFocus();
+  });
+  const feedback = get('qfb');
+  feedback.setAttribute('aria-live','polite');
+  new MutationObserver(()=>{feedback.scrollTop=0;}).observe(feedback,{childList:true});
+  get('qhtml').addEventListener('keydown',e=>{
+    if (e.target.id==='flip' && (e.key==='Enter'||e.key===' ')) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+})();

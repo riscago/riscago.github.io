@@ -1,10 +1,10 @@
 /* Electron Push 학과판 서비스 워커 — 한 번 열면 오프라인에서도 동작
    같은 사이트의 /web/ 앱 캐시는 건드리지 않도록 'ep-study-preview-' 로 시작하는 캐시만 정리해요. */
-const PREFIX='ep-study-preview-',CACHE=PREFIX+'fe46f4fa24a2';
+const PREFIX='ep-study-preview-',CACHE=PREFIX+'6ec6436f5e66';
 const ASSETS=['./','index.html','study.css','study.js','manifest.webmanifest','privacy-ko.html','privacy-en.html',
   'icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
